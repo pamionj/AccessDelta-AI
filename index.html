@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AccessDelta-AI | Plataforma de control</title>
+  <link rel="stylesheet" href="css/theme.css">
+  <link rel="stylesheet" href="css/control.css">
+  <link rel="stylesheet" href="css/tables-charts.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">◈</div>
+      <div>AccessDelta-AI<small>PLATAFORMA DE TRAZABILIDAD</small></div>
+    </div>
+    <nav>
+      <button class="active" data-page="control">◎ Control en vivo</button>
+      <button data-page="registro">▤ Registro de interacciones</button>
+      <button data-page="metricas">▦ Gráficos y métricas</button>
+      <button data-page="usuarios">♙ Usuarios</button>
+    </nav>
+    <div class="hr">
+      <span class="chip ok" id="save-chip">● Guardado automático</span>
+      <span class="chip" id="model-status">Modelo: sin cargar</span>
+      <label>Operador <select id="operador" onchange="setOperador(this.value)"></select></label>
+    </div>
+  </header>
+
+  <!-- ================= CONTROL ================= -->
+  <section class="page active" id="control">
+    <div class="wrap">
+      <div class="ctl">
+        <section class="card">
+          <div class="title">
+            <span>CÁMARA EN VIVO · PUNTO DE CONTROL</span>
+            <span class="tools">
+              <label>Esclusa
+                <select id="punto-sel" onchange="setPunto(this.value)">
+                  <option>Esclusa Norte</option>
+                  <option>Ingreso Principal</option>
+                  <option>Control Interno 01</option>
+                </select>
+              </label>
+              <label>Persona <select id="persona-sel" onchange="renderControlWarn()"></select></label>
+              <span id="clock"></span>
+            </span>
+          </div>
+
+          <div class="ai-bar">
+            <label class="toggle-pill" title="Aclara automáticamente fotos oscuras mejorando el contraste sin quemar la imagen">
+              <input type="checkbox" id="clahe-chk" checked onchange="toggleClahe(this.checked)">
+              <span>Mejorar luz (CLAHE)</span>
+            </label>
+            <label>Sensibilidad
+              <select id="theta-sel" onchange="setTheta(this.value)">
+                <option value="0.50">Conservadora (0.50 · menos falsas alarmas)</option>
+                <option value="0.20" selected>Equilibrada (0.20 · recomendada)</option>
+                <option value="0.10">Estricta (0.10 · más alertas)</option>
+                <option value="0.05">Máxima (0.05 · muy sensible)</option>
+              </select>
+            </label>
+            <span class="note">Compara: vestimenta · cabeza/gorro · bultos/mochilas · personas</span>
+          </div>
+
+          <div class="stage">
+            <div class="ph" id="cam-ph">Cámara apagada.<br>Pulsa «Activar cámara» o sube fotos de ingreso y egreso.</div>
+            <video id="live-video" autoplay playsinline muted style="display:none"></video>
+            <canvas id="overlay"></canvas>
+            <div class="live" id="live-tag" style="display:none">● EN VIVO</div>
+            <div class="counts" id="counts" style="display:none"></div>
+            <div class="quality-hud" id="quality-hud" style="display:none"></div>
+          </div>
+
+          <div class="bar">
+            <button class="primary" onclick="startCamera()">📷 Activar cámara</button>
+            <button class="danger" id="btn-stop-cam" onclick="stopCamera()" style="display:none">⏹ Detener cámara</button>
+            <button class="in" onclick="capture('in')">① Capturar INGRESO</button>
+            <button class="out" onclick="capture('out')">② Capturar EGRESO</button>
+            <label class="fbtn">Subir ingreso<input type="file" accept="image/*" hidden onchange="loadFile('in',this)"></label>
+            <label class="fbtn">Subir egreso<input type="file" accept="image/*" hidden onchange="loadFile('out',this)"></label>
+            <button class="ghost" onclick="resetShots()">Reiniciar</button>
+          </div>
+          <div class="note">Análisis local en el navegador con filtro de calidad de luz y comparación de color. Verde = persona · morado = cabeza/gorro · naranjo = bulto · celeste/ámbar = ropa.</div>
+        </section>
+
+        <section class="side">
+          <div class="card">
+            <div class="shots">
+              <div class="shot">
+                <h3><span><span class="good">●</span> INGRESO</span></h3>
+                <div class="box">
+                  <span id="ph-in">Sin captura</span>
+                  <canvas id="cv-in" width="320" height="240"></canvas>
+                </div>
+                <div class="info" id="info-in"></div>
+              </div>
+              <div class="shot">
+                <h3><span><span class="warn">●</span> EGRESO</span></h3>
+                <div class="box">
+                  <span id="ph-out">Sin captura</span>
+                  <canvas id="cv-out" width="320" height="240"></canvas>
+                </div>
+                <div class="info" id="info-out"></div>
+              </div>
+            </div>
+          </div>
+          <div class="card result">
+            <div class="title"><span>RESULTADO DE LA COMPARACIÓN</span></div>
+            <div id="result">
+              <div class="ph">Captura un ingreso y un egreso: la comparación aparece aquí y se guarda automáticamente con evidencia auditable.</div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= REGISTRO ================= -->
+  <section class="page" id="registro">
+    <div class="wrap">
+      <div class="pi">
+        <div>
+          <h1>Registro de interacciones</h1>
+          <p>Todos los ingresos, egresos, alertas y evidencia auditable. Se guardan automáticamente en este navegador.</p>
+        </div>
+        <div class="tools">
+          <button onclick="exportCSV()">⇩ Exportar CSV</button>
+          <button onclick="resetDemo()">↺ Restablecer datos de ejemplo</button>
+          <button class="danger" onclick="clearAll()">Borrar todo</button>
+        </div>
+      </div>
+      <div class="grid kpis" id="reg-kpis"></div>
+      <div class="card">
+        <div class="title">
+          <span id="reg-count"></span>
+          <span class="tools">
+            <input type="search" id="f-q" placeholder="Buscar persona, punto o detalle…" oninput="regPage=0;renderReg()">
+            <select id="f-tipo" onchange="regPage=0;renderReg()">
+              <option value="">Tipo: todos</option>
+              <option>Ingreso</option>
+              <option>Egreso</option>
+            </select>
+            <select id="f-res" onchange="regPage=0;renderReg()">
+              <option value="">Resultado: todos</option>
+              <option value="OK">OK</option>
+              <option value="Alerta">Alerta pendiente</option>
+              <option value="Revisado">Revisado</option>
+            </select>
+            <select id="f-rango" onchange="regPage=0;renderReg()">
+              <option value="1">Hoy</option>
+              <option value="7" selected>7 días</option>
+              <option value="0">Todo</option>
+            </select>
+          </span>
+        </div>
+        <div class="tw">
+          <table>
+            <thead>
+              <tr>
+                <th>FECHA / HORA</th>
+                <th>TIPO</th>
+                <th>PERSONA</th>
+                <th>PUNTO</th>
+                <th>PRENDA</th>
+                <th>BULTO</th>
+                <th>PERS.</th>
+                <th>CONFIANZA</th>
+                <th>SIMILITUD</th>
+                <th>RESULTADO</th>
+                <th>DETALLE</th>
+              </tr>
+            </thead>
+            <tbody id="reg-body"></tbody>
+          </table>
+        </div>
+        <div class="pg">
+          <button class="sm" onclick="regPage=Math.max(0,regPage-1);renderReg()">‹</button>
+          <span id="reg-pg"></span>
+          <button class="sm" onclick="regPage++;renderReg()">›</button>
+        </div>
+        <div class="note">Haz clic en una fila para ver las fotos de ingreso y egreso y el detalle técnico. Las alertas pendientes se pueden confirmar o descartar como falso positivo.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= MÉTRICAS ================= -->
+  <section class="page" id="metricas">
+    <div class="wrap">
+      <div class="pi">
+        <div>
+          <h1>Gráficos y métricas</h1>
+          <p>Movimientos, detecciones, tiempos y desempeño del sistema.</p>
+        </div>
+        <div class="tools">
+          <label>Período
+            <select id="m-rango" onchange="renderMetrics()">
+              <option value="1">Hoy</option>
+              <option value="7" selected>Últimos 7 días</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="grid kpis" id="m-kpis"></div>
+      <div class="grid charts" id="m-charts"></div>
+      <div class="note" style="margin-top:12px">Los datos de ejemplo son ficticios. Las capturas hechas en «Control en vivo» se suman a estas métricas en tiempo real.</div>
+    </div>
+  </section>
+
+  <!-- ================= USUARIOS ================= -->
+  <section class="page" id="usuarios">
+    <div class="wrap">
+      <div class="pi">
+        <div>
+          <h1>Gestión de usuarios</h1>
+          <p>Visitas, funcionarios y administradores. Un usuario bloqueado genera advertencia en el control.</p>
+        </div>
+        <div class="tools">
+          <button class="primary" onclick="editUser()">＋ Nuevo usuario</button>
+        </div>
+      </div>
+      <div class="grid kpis" id="u-kpis"></div>
+      <div class="card">
+        <div class="title">
+          <span id="u-count"></span>
+          <span class="tools">
+            <input type="search" id="u-q" placeholder="Buscar nombre o código…" oninput="renderUsers()">
+            <select id="u-rol" onchange="renderUsers()">
+              <option value="">Rol: todos</option>
+              <option>Visita</option>
+              <option>Funcionario</option>
+              <option>Administrador</option>
+            </select>
+            <select id="u-est" onchange="renderUsers()">
+              <option value="">Estado: todos</option>
+              <option>Activo</option>
+              <option>Bloqueado</option>
+            </select>
+          </span>
+        </div>
+        <div class="tw">
+          <table>
+            <thead>
+              <tr>
+                <th>CÓDIGO</th>
+                <th>NOMBRE</th>
+                <th>ROL</th>
+                <th>ESTADO</th>
+                <th>UBICACIÓN</th>
+                <th>ÚLTIMO MOVIMIENTO</th>
+                <th>MOVS.</th>
+                <th>ALERTAS</th>
+                <th>ACCIONES</th>
+              </tr>
+            </thead>
+            <tbody id="u-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <dialog id="dlg-user">
+    <form method="dialog" onsubmit="return saveUser(event)">
+      <h3 id="dlg-title" style="margin:0 0 6px">Usuario</h3>
+      <label>Nombre completo</label>
+      <input id="u-nombre" required maxlength="60">
+      <label>Rol</label>
+      <select id="u-rol-f">
+        <option>Visita</option>
+        <option>Funcionario</option>
+        <option>Administrador</option>
+      </select>
+      <label>Estado</label>
+      <select id="u-est-f">
+        <option>Activo</option>
+        <option>Bloqueado</option>
+      </select>
+      <label>Notas</label>
+      <textarea id="u-notas" rows="2" maxlength="200"></textarea>
+      <div class="tools" style="margin-top:14px;justify-content:flex-end">
+        <button type="button" class="ghost" onclick="$('dlg-user').close()">Cancelar</button>
+        <button class="primary" type="submit">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="js/storage.js"></script>
+  <script src="js/vision.js"></script>
+  <script src="js/router-users.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
