@@ -1,5 +1,7 @@
 # 🛡️ AccessDelta-AI — Plataforma de Trazabilidad en Puntos de Control
 
+[![English](https://img.shields.io/badge/Language-English-blue?style=flat-square)](./README.en.md)
+
 ![Estado](https://img.shields.io/badge/Estado-Prototipo%20Funcional-28d7e5?style=for-the-badge)
 ![Plataforma Web](https://img.shields.io/badge/Frontend-HTML5%20%7C%20CSS3%20%7C%20JS-42f5a1?style=for-the-badge)
 ![IA en Navegador](https://img.shields.io/badge/TensorFlow.js-COCO--SSD%20%2B%20MobileNet%20v2-ffbf5b?style=for-the-badge)
@@ -64,7 +66,8 @@ El flujo operativo de la plataforma en cada paso por esclusa sigue 5 etapas ejec
 
 ```text
 AccessDelta-AI/
-├── README.md                                                          # Documentación del proyecto
+├── README.md                                                          # Documentación del proyecto (Español)
+├── README.en.md                                                       # Documentación del proyecto (English)
 ├── index.html                                                         # Interfaz y estructura de vistas
 ├── css/
 │   ├── theme.css                                                      # Tema oscuro, tarjetas, cabecera y modales
